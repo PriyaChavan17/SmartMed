@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartMed Web App</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+    background: #0f172a;
+    font-family: 'Inter', sans-serif;
+}
+.glass {
+    background: rgba(255,255,255,0.05);
+    backdrop-filter: blur(10px);
+}
+</style>
+</head>
+
+<body>
+
+<div id="app"></div>
+
+<script>
+class App {
+    constructor(){
+        this.screen = localStorage.getItem("loggedIn") ? "dashboard" : "login";
+
+        this.meds = [
+            {id:1,name:"Paracetamol",time:"08:00",taken:false},
+            {id:2,name:"Vitamin D",time:"12:00",taken:false}
+        ];
+
+        this.history = [];
+        this.chart = null;
+
+        this.render();
+    }
+
+    render(){
+        document.getElementById("app").innerHTML = this.getUI();
+
+        if(this.screen === "risk"){
+            setTimeout(()=>this.loadChart(),100);
+        }
+    }
+
+    getUI(){
+        if(this.screen === "login") return this.login();
+        return this.dashboardLayout();
+    }
+
+    // 🔐 LOGIN
+    login(){
+        return `
+        <div class="h-screen flex items-center justify-center bg-gray-950 text-white">
+            <div class="glass p-10 rounded-2xl w-96 shadow-2xl border border-gray-700">
+                <h1 class="text-3xl font-bold mb-6 text-center">SmartMed 💊</h1>
+
+                <input id="email" placeholder="Email"
+                class="w-full p-3 mb-3 rounded bg-gray-800 outline-none">
+
+                <input id="pass" type="password" placeholder="Password"
+                class="w-full p-3 mb-4 rounded bg-gray-800 outline-none">
+
+                <button onclick="app.loginUser()"
+                class="w-full bg-green-500 font-bold p-3 rounded">
+                Login
+                </button>
+            </div>
+        </div>
+        `;
+    }
+
+    loginUser(){
+        let email = document.getElementById("email").value;
+        let pass = document.getElementById("pass").value;
+
+        if(email && pass){
+            localStorage.setItem("loggedIn", true);
+            this.screen = "dashboard";
+            this.render();
+        } else {
+            alert("Enter valid details");
+        }
+    }
+
+    logout(){
+        localStorage.removeItem("loggedIn");
+        this.screen = "login";
+        this.render();
+    }
+
+    // 🟢 MAIN LAYOUT (FIXED SIDEBAR)
+    dashboardLayout(){
+        return `
+        <div class="flex h-screen text-white">
+
+            <!-- Sidebar -->
+            <div class="w-64 bg-gray-900 p-6 flex flex-col">
+                <h2 class="text-2xl font-bold mb-8">SmartMed</h2>
+
+                <div class="flex flex-col space-y-3">
+
+                    <button onclick="app.change('dashboard')"
+                    class="px-4 py-2 rounded-lg text-left hover:bg-gray-700 transition">
+                    🏠 Dashboard
+                    </button>
+
+                    <button onclick="app.change('schedule')"
+                    class="px-4 py-2 rounded-lg text-left hover:bg-gray-700 transition">
+                    📅 Schedule
+                    </button>
+
+                    <button onclick="app.change('history')"
+                    class="px-4 py-2 rounded-lg text-left hover:bg-gray-700 transition">
+                    📊 History
+                    </button>
+
+                    <button onclick="app.change('risk')"
+                    class="px-4 py-2 rounded-lg text-left hover:bg-gray-700 transition">
+                    ⚠ Risk
+                    </button>
+
+                    <button onclick="app.logout()"
+                    class="px-4 py-2 rounded-lg text-left text-red-400 hover:bg-red-500/20 transition">
+                    🚪 Logout
+                    </button>
+
+                </div>
+            </div>
+
+            <!-- Content -->
+            <div class="flex-1 p-6 bg-gray-950 overflow-y-auto">
+                ${this.getScreen()}
+            </div>
+
+        </div>
+        `;
+    }
+
+    getScreen(){
+        if(this.screen==="dashboard") return this.dashboard();
+        if(this.screen==="schedule") return this.schedule();
+        if(this.screen==="history") return this.historyPage();
+        if(this.screen==="risk") return this.risk();
+    }
+
+    // 🟢 DASHBOARD
+    dashboard(){
+        let taken = this.meds.filter(m=>m.taken).length;
+        let total = this.meds.length;
+        let adherence = total ? Math.round((taken/total)*100) : 0;
+
+        return `
+        <h1 class="text-2xl font-bold mb-6">Dashboard</h1>
+
+        <div class="grid grid-cols-3 gap-5 mb-6">
+            <div class="glass p-5 rounded-xl">
+                <p>Adherence</p>
+                <h2 class="text-2xl text-green-400">${adherence}%</h2>
+            </div>
+            <div class="glass p-5 rounded-xl">
+                <p>Total Medicines</p>
+                <h2 class="text-2xl text-blue-400">${total}</h2>
+            </div>
+            <div class="glass p-5 rounded-xl">
+                <p>Taken</p>
+                <h2 class="text-2xl text-purple-400">${taken}</h2>
+            </div>
+        </div>
+
+        <div class="glass p-5 rounded-xl">
+            <h2 class="mb-4 font-bold">Today's Medicines</h2>
+
+            ${this.meds.map(m=>`
+            <div class="flex justify-between mb-3">
+                <div>
+                    <p>${m.name}</p>
+                    <small>${m.time}</small>
+                </div>
+
+                <button onclick="app.toggle(${m.id})"
+                class="px-3 py-1 rounded ${
+                    m.taken ? 'bg-green-500' : 'bg-orange-500'
+                }">
+                ${m.taken ? 'Done' : 'Take'}
+                </button>
+            </div>
+            `).join("")}
+        </div>
+        `;
+    }
+
+    // 🟡 SCHEDULE
+    schedule(){
+        return `
+        <h1 class="text-2xl font-bold mb-4">Add Medicine</h1>
+
+        <input id="medName" placeholder="Medicine Name"
+        class="w-full p-3 bg-gray-800 mb-3 rounded">
+
+        <input id="medTime" type="time"
+        class="w-full p-3 bg-gray-800 mb-3 rounded">
+
+        <button onclick="app.addMed()"
+        class="bg-green-500 p-3 rounded">Add Medicine</button>
+        `;
+    }
+
+    addMed(){
+        let name = document.getElementById("medName").value;
+        let time = document.getElementById("medTime").value;
+
+        if(name && time){
+            this.meds.push({
+                id: Date.now(),
+                name,
+                time,
+                taken:false
+            });
+            this.render();
+        } else {
+            alert("Enter all fields");
+        }
+    }
+
+    // 🔵 HISTORY
+    historyPage(){
+        return `
+        <h1 class="text-2xl font-bold mb-6">Medication History</h1>
+
+        <div class="glass p-5 rounded-xl">
+
+        ${this.history.length === 0 
+            ? `<p class="text-gray-400">No medication history yet</p>` 
+            : `
+            <table class="w-full text-left">
+                <thead>
+                    <tr class="border-b border-gray-700">
+                        <th class="py-2">Medicine</th>
+                        <th class="py-2">Time Taken</th>
+                        <th class="py-2">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${this.history.map(h => {
+                        let parts = h.split(" taken at ");
+                        return `
+                        <tr class="border-b border-gray-800">
+                            <td class="py-2">${parts[0]}</td>
+                            <td class="py-2">${parts[1]}</td>
+                            <td class="py-2 text-green-400">✔ Taken</td>
+                        </tr>
+                        `;
+                    }).join("")}
+                </tbody>
+            </table>
+            `
+        }
+
+        </div>
+        `;
+    }
+
+    // 🔴 RISK
+    risk(){
+        return `
+        <h1 class="text-2xl font-bold mb-6">Risk Analysis</h1>
+
+        <div class="glass p-6 rounded-xl w-full md:w-1/2">
+            <canvas id="riskChart" height="200"></canvas>
+        </div>
+        `;
+    }
+
+    loadChart(){
+        let taken = this.meds.filter(m=>m.taken).length;
+        let missed = this.meds.length - taken;
+
+        let ctx = document.getElementById("riskChart");
+        if(!ctx) return;
+
+        if(this.chart) this.chart.destroy();
+
+        this.chart = new Chart(ctx, {
+            type: 'pie',
+            data: {
+                labels: ['Taken', 'Missed'],
+                datasets: [{
+                    data: [taken, missed],
+                    backgroundColor: ['#22c55e','#ef4444']
+                }]
+            },
+            options: {
+                plugins: {
+                    legend: {
+                        labels: {
+                            color: 'white'
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    toggle(id){
+        let med = this.meds.find(m=>m.id===id);
+        med.taken = !med.taken;
+
+        if(med.taken){
+            this.history.push(
+                med.name + " taken at " + new Date().toLocaleTimeString()
+            );
+        }
+
+        this.render();
+    }
+
+    change(s){
+        this.screen = s;
+        this.render();
+    }
+}
+
+const app = new App();
+</script>
+
+</body>
+</html>
